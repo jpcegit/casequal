@@ -19,7 +19,7 @@ def test_the_example_in_the_readme_is_what_the_program_prints(capsys, monkeypatc
     block = re.search(r"```console\n\$ casequal (check examples/small_grid\.raw)\n(.*?)```", text, re.S)
     assert block
     assert main(block[1].split()) == 1
-    printed = capsys.readouterr().out
+    printed = capsys.readouterr().out.replace("\\", "/")  # Windows writes the path with backslashes
     for part in block[2].split("...\n"):
         assert part.strip() in printed
 
