@@ -279,7 +279,7 @@ def _bus(case: Case, row: _Row) -> None:
     if number in case.buses:
         raise CaseError(f"line {row.where}: bus {number} is in the file twice")
     case.buses[number] = Bus(number, row.text("NAME"), row.number("BASKV"), row.whole("IDE"), row.number("VM"),
-                             row.number("VA"), row.where)
+                             row.number("VA"), row.where, row.whole("AREA"))
 
 
 def _load(case: Case, row: _Row) -> None:

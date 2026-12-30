@@ -47,7 +47,7 @@ def test_json(grid, tmp_path):
     out = tmp_path / "r.json"
     main(["check", str(grid), "--report", "json", "-o", str(out)])
     data = json.loads(out.read_text())
-    assert len(data["checks"]) == 24 and data["power_flow"]["solved"]
+    assert len(data["checks"]) == 26 and data["power_flow"]["solved"]
     low = next(c for c in data["checks"] if c["id"] == "low-emergency")
     assert (low["nerc_number"], low["checked"], low["found"]) == (7, 5, 1)
     assert low["findings"][0]["item"] == "line 2-3 '1'"

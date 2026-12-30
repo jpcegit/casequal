@@ -1,0 +1,53 @@
+0, 100.0, 33, 0, 0, 60.0 / casequal example
+A small made-up grid
+after two edits, one of them a slip
+1, 'GEN ONE', 20, 3, 1, 1, 1, 1.02, 9, , , ,
+2, 'NORTH, HIGH', 230, 1, 1, 1, 1, 1.005, 4, , , ,
+3, 'SOUTH HIGH', 230, 1, 1, 1, 1, 1.0, 2, , , ,
+4, 'TOWN / LOW', 69, 1, 1, 1, 1, 0.985, 1.2, , , ,
+5, 'GEN FIVE', 20, 2, 1, 1, 1, 1.02, 6, , , ,
+0 / END OF BUS DATA, BEGIN LOAD DATA
+2, '1', 1, , , 20.4, 8.9, , , , , , ,
+3, '1', 1, , , 115.886, 43.314, , , , , , ,
+4, '1', 1, , , 25.622, -8.884, , , , , , ,
+0 / END OF LOAD DATA, BEGIN FIXED SHUNT DATA
+4, '1', 1, 0.5, 10
+0 / END OF FIXED SHUNT DATA, BEGIN GENERATOR DATA
+1, '1', 89.967, 15.602, 60, -40, 1.02, 0, 120, 0.0, 0.2, , , , 1, , 110, 20, , , , , , , , , 0,
+5, '1', 71.952, 20.007, 35, -40, 1.02, 0, 120, 0.0, 0.2, , , , 1, , 68, 20, , , , , , , , , 0,
+0 / END OF GENERATOR DATA, BEGIN BRANCH DATA
+2, 3, '1', 0.005, 0.5, 0.1, 200, 180, 240, , , , , 1, , , , , , , , , ,
+0 / END OF BRANCH DATA, BEGIN TRANSFORMER DATA
+1, 2, 0, '1', 1, 1, 1, 0, 0, 2, '', 1, , , , , , , , ,
+0.004, 0.1, 100, , , , , , , ,
+1, 0, 0, 150, 170, 180, 0, 0, 1.1, 0.9, 1.1, 0.9, 33, , , ,
+1, 0, , , , , , , , , , , , , , ,
+5, 3, 0, '1', 1, 1, 1, 0, 0, 2, '', 1, , , , , , , , ,
+0.004, 0.1, 100, , , , , , , ,
+1, 0, 0, 150, 170, 180, 0, 0, 1.1, 0.9, 1.1, 0.9, 33, , , ,
+1, 0, , , , , , , , , , , , , , ,
+3, 4, 0, '1', 1, 1, 1, 0, 0, 2, '', 1, , , , , , , , ,
+0.004, 0.1, 100, , , , , , , ,
+1, 0, 0, 150, 170, 180, 0, 0, 1.1, 0.9, 1.1, 0.9, 33, , , ,
+1, 0, , , , , , , , , , , , , , ,
+3, 4, 0, '2', 1, 1, 1, 0, 0, 2, '', 1, , , , , , , , ,
+0.004, 0.1, 100, , , , , , , ,
+1.05, 0, 0, 150, 170, 180, 0, 0, 1.1, 0.9, 1.1, 0.9, 33, , , ,
+1, 0, , , , , , , , , , , , , , ,
+0 / END OF TRANSFORMER DATA, BEGIN AREA DATA
+1, 1, 0, 5, 'ONE'
+0 / END OF AREA DATA, BEGIN TWO-TERMINAL DC DATA
+0 / END OF TWO-TERMINAL DC DATA, BEGIN VSC DC LINE DATA
+0 / END OF VSC DC LINE DATA, BEGIN IMPEDANCE CORRECTION DATA
+0 / END OF IMPEDANCE CORRECTION DATA, BEGIN MULTI-TERMINAL DC DATA
+0 / END OF MULTI-TERMINAL DC DATA, BEGIN MULTI-SECTION LINE DATA
+0 / END OF MULTI-SECTION LINE DATA, BEGIN ZONE DATA
+0 / END OF ZONE DATA, BEGIN INTER-AREA TRANSFER DATA
+0 / END OF INTER-AREA TRANSFER DATA, BEGIN OWNER DATA
+0 / END OF OWNER DATA, BEGIN FACTS DEVICE DATA
+0 / END OF FACTS DEVICE DATA, BEGIN SWITCHED SHUNT DATA
+3, 1, 0, 1, 1.03, 0.98, 0, 100, , 5
+0 / END OF SWITCHED SHUNT DATA, BEGIN GNE DATA
+0 / END OF GNE DATA, BEGIN INDUCTION MACHINE DATA
+0 / END OF INDUCTION MACHINE DATA
+Q

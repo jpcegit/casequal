@@ -6,6 +6,11 @@ closer to that). Each kind is planted in 20 random places at a time, 5 times
 over, in the text of a 2,000-bus PSS/E file. "Extra" counts new findings about
 anything that wasn't touched.
 
+The mistakes are made after the power flow was worked out. Someone who makes the
+same mistake and works out the flow again hides it from the power-balance check,
+so "without balance" counts what the other checks found on their own. The list of
+lines that are unlike others isn't counted here (alike.py does that).
+
     git clone --depth 1 https://github.com/cuihantao/PowerfulCases
     python benchmarks/planted.py PowerfulCases/powerfulcases/cases/synthetic/ACTIVSg2000/ACTIVSg2000.raw
 """
@@ -87,6 +92,10 @@ KINDS: list[tuple[str, int, Callable[[Row], bool], Callable[[Row], None], str]] 
     ("line reactance with a 0 missing (10 times)", BRANCH, lambda r: float(r[4]) > 0, scale(4, 10), "line"),
     ("load's MW and MVAr swapped", LOAD, lambda r: float(r[5]) > 2 and float(r[6]) > 0, swap(5, 6), "load"),
     ("load 10% too high", LOAD, lambda r: float(r[5]) > 2, scale(5, 1.1), "load"),
+    ("load 1% too high", LOAD, lambda r: float(r[5]) > 2, scale(5, 1.01), "load"),
+    ("load left out", LOAD, lambda r: float(r[5]) > 2, lambda r: r.clear(), "load"),
+    ("generator output 10% too high", GENERATOR, on, scale(2, 1.1), "generator"),
+    ("line switched off by mistake", BRANCH, lambda r: int(r[13]) == 1, lambda r: r.__setitem__(13, "0"), "line"),
     ("bus left out", BUS, lambda r: True, lambda r: r.clear(), "bus"),
     ("bus at the wrong voltage level (10 times)", BUS, lambda r: True, scale(2, 10), "bus"),
 ]
@@ -102,6 +111,8 @@ def name(kind: str, row: Row) -> tuple[str, ...]:
 def touches(kind: str, item: str, planted: set[tuple[str, ...]]) -> set[tuple[str, ...]]:
     """The planted places that a finding is about."""
     buses = re.findall(r"\d+", item.split("'")[0])
+    if kind in ("line", "generator") and "'" not in item:  # a finding about a bus at the end of the line
+        return {p for p in planted if buses[0] in (p[:2] if kind == "line" else p[:1])}
     if kind in ("line", "generator"):
         return planted & {(*buses, *re.findall(r"'(.*?)'", item))}
     return {p for p in planted if p[0] in buses}
@@ -109,12 +120,12 @@ def touches(kind: str, item: str, planted: set[tuple[str, ...]]) -> set[tuple[st
 
 def main(file: str) -> int:
     head, rows, ends = sections(Path(file).read_text(encoding="utf-8", errors="replace"))
-    look = lambda r: {(f.check, f.item) for x in checks.check(psse.read(put_together(head, r, ends), "planted")).results for f in x.findings}  # noqa: E731
+    look = lambda r: {(f.check, f.item) for x in checks.check(psse.read(put_together(head, r, ends), "planted")).results if not x.check.hint for f in x.findings}  # noqa: E731
     before = look(rows)
     print(f"{len(before)} findings before anything is planted\n")
-    print(f"{'planted':46}{'places':>7}{'found':>7}{'extra':>7}   found by")
+    print(f"{'planted':46}{'places':>7}{'found':>7}{'without balance':>17}{'extra':>7}   found by")
     for title, section, fits, change, kind in KINDS:
-        planted_count = found_count = extra = 0
+        planted_count = found_count = alone_count = extra = 0
         by: dict[str, int] = {}
         for turn in range(ROUNDS):
             chosen = set(random.Random(turn).sample([n for n, r in enumerate(rows[section]) if fits(r)], PLACES))
@@ -125,15 +136,19 @@ def main(file: str) -> int:
                 change(changed[section][n])
             changed[section] = [r for r in changed[section] if r]
             found: set[tuple[str, ...]] = set()
+            alone: set[tuple[str, ...]] = set()
             for check, item in look(changed) - before:
                 hit = touches(kind, item, planted)
                 found |= hit
+                if check != "power-balance":
+                    alone |= hit
                 extra += not hit
                 if hit:
                     by[check] = by.get(check, 0) + 1
             planted_count += len(planted)
             found_count += len(found)
-        print(f"{title:46}{planted_count:>7}{found_count:>7}{extra:>7}   {', '.join(sorted(by, key=by.__getitem__, reverse=True)) or '-'}")
+            alone_count += len(alone)
+        print(f"{title:46}{planted_count:>7}{found_count:>7}{alone_count:>17}{extra:>7}   {', '.join(sorted(by, key=by.__getitem__, reverse=True)) or '-'}")
     return 0
 
 

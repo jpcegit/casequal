@@ -24,13 +24,14 @@ casequal works out every flow from the stored voltages, adds up what
 enters and leaves each bus, and adds the leftovers of all buses together. The file
 counts as solved when they come to at most 1% of the load.
 
-The 1% is chosen here. Among the public models tried, the solved ones came to 0.98% or
-less, and the others to 1.3% or more, so there is little room between them.
+The 1% is chosen here. In the public models tried, the values go from 0.88% straight to 1.2%, so
+there is little room around it. Some models above it are nearly solved, and only the reactive output of their
+generators is out of date.
 Buses with DC lines, FACTS devices and similar equipment are left out of the sum,
 because their flow isn't worked out here.
 
 Branches with a reactance of 0.0001 per unit or less are taken as switches. Their
-two buses are judged together and they get no flow.
+two buses are judged together and they get no flow. The charging entered for them still counts.
 
 ## NERC's metrics
 
@@ -66,6 +67,36 @@ These aren't NERC's, and are listed apart in the output.
   transformer entered as a line or a bus with the wrong voltage.
 - **rate-c**: Rate C is below Rate B. Some companies use the third rating for something
   else, and then this check means nothing.
+- **power-balance**: more power comes into a bus than goes out, or less.
+- **unlike-others**: a line's numbers are unlike the other lines at its voltage. It is listed
+  under "Worth a look", isn't counted as a finding and doesn't change the exit code.
+
+### The power balance
+
+Everything is worked out from the voltages in the file: the flow in each branch, the loads and the
+shunts. Generators count with the output in the file. The rest is what doesn't add up.
+
+- Buses joined by switches are judged as one place, named by the lowest bus number.
+- The swing bus is left out, because its generator takes up whatever is left.
+- MVAr is judged only where no generator in service can adjust its reactive power.
+- A gap is reported when it is over 0.5 MW or MVAr plus what rounding can explain. For that, each
+  voltage, angle and impedance is taken to be off by up to half of its last digit.
+- If the allowance for rounding is over 1 MW or MVAr at half of the buses, the report says that smaller gaps can't be seen.
+  If the allowances add up to more than the load, the check isn't made.
+- The 1% above isn't used here. If over a tenth of the places are off, the file isn't taken as a finished power flow. In
+  a model with under 100 places, up to 10 may be off, but never over three quarters.
+
+When a branch joins two places that are off and explains both, the report names that branch. That is a hint
+where to look, and it can be another branch or a stored voltage.
+
+### Lines unlike the others
+
+A line's resistance R, reactance X and charging B all grow with its length. Three ratios
+don't: X/R, the square root of X/B, and R divided by the square root of X times B. Two lines are alike when
+each of the three is within 1.42 times. A line is listed when fewer than 3 others at its voltage are like it.
+
+Lines without a positive R, X and B are left out, and so are voltages with fewer than 20 lines. If a
+single slip would make the line like the others, such as an R that is ten times too high, the report says which.
 
 ## MATPOWER files
 
@@ -87,3 +118,32 @@ These aren't NERC's, and are listed apart in the output.
   entered, after a load loss in watts is turned into a resistance.
 - Impedance correction tables aren't applied, which can make a solved
   file with phase shifters look slightly unbalanced.
+
+## Comparing two versions
+
+- Equipment is matched by its bus numbers and identifier. A line may be entered from either end.
+- The files count as versions of one model when at least half of the buses have the same number and
+  voltage, and at least half of the lines join the same buses.
+- Voltages and reactive output aren't compared, because the power flow sets them.
+- A value that is only rounded differently isn't a change.
+
+These changes go on the short list of likely slips:
+
+- a value is 10, 100 or 1,000 times what it was, or that much smaller, within 2%
+- the sign changed
+- two values changed places: R and X, the highest and lowest output, Rate A and Rate B
+- two digits next to each other changed places
+- a voltage level or a reactance became 0
+- one of R, X and B changed by three times or more while the other two stayed the same
+
+A load's MW is held against the middle change of the loads in its area. It goes on the list when it is
+about ten times off, has changed places with its MVAr or lost its sign, while the other value moved like the rest.
+
+## The load against demand records
+
+- The model's load is the MW of all loads in service at the voltages in the file, in the areas asked for.
+- The record is a CSV file with one value for each time. Several columns can be added together.
+- A file that mixes several places is refused until `--rows` picks one.
+- Rows without a value are counted and left out. If the highest or lowest value is far from the next ones, a note says so, because
+  such records have outliers.
+- The exit code is 1 when the load is above the highest or below the lowest value.

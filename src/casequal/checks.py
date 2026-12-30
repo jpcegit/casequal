@@ -14,11 +14,15 @@ from dataclasses import dataclass, field
 
 from .model import Branch, Case, Generator
 from .network import State, is_jumper, solve_state
+from .similar import ENOUGH, Odd, compare_lines
 
 REPORT_URL = "https://www.nerc.com/globalassets/our-work/assessments/2025-case-quality-metrics-assessment.pdf"
 
 POWER_TOLERANCE = 0.0005  # MW or MVAr, the rounding in a RAW file
 VOLTAGE_TOLERANCE = 0.00005  # per unit
+BALANCE_TOLERANCE = 0.5  # MW or MVAr, on top of what the rounding in the file can explain
+COARSE = 1.0  # MW or MVAr, a tolerance above this is worth a warning
+UNFINISHED_SHARE = 0.1  # with more places than this out of balance, the file isn't a finished power flow
 RED_SHARE = 0.05  # NERC shows a score above this in red
 
 
@@ -38,6 +42,7 @@ class Result:
     total: int = 0
     findings: list[Finding] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    caution: str = ""  # what the check can't see in this file, shown even when it finds nothing
 
     @property
     def open(self) -> list[Finding]:
@@ -55,6 +60,7 @@ class Check:
     title: str
     meaning: str
     run: Callable[[Look, Result], None]
+    hint: bool = False  # what it finds is worth a look and no error, so it doesn't count as a finding
 
 
 class Skip(Exception):
@@ -407,6 +413,83 @@ def _third_rating(look: Look, result: Result) -> None:
                 _say(result, name, f"Rate C is {n(c)}, below Rate B of {n(b)}", branch.where)
 
 
+def _power_balance(look: Look, result: Result) -> None:
+    """What enters a place has to leave it. Reactive power is only judged where no generator sets it."""
+    case, state = look.case, look.state
+    if not state.judged:
+        raise Skip("every bus has equipment whose flow isn't worked out here, such as DC lines")
+    if sum(state.rounding.values()) > state.load:
+        raise Skip("the numbers in the file are rounded so much that the flows can't be worked out closely enough")
+    typical = BALANCE_TOLERANCE + sorted(state.rounding.values())[len(state.rounding) // 2]
+    if typical > COARSE:
+        result.caution = (f"the numbers in this file are rounded so much that at half of the buses a gap under {typical:.2g} MW or MVAr "
+                          "can't be told from rounding, and isn't shown")
+    swing = {state.place_of.get(bus.number) for bus in case.buses.values() if bus.type == 3}
+    adjusts = {state.place_of.get(gen.bus) for gen in case.generators if gen.on and gen.q_max != gen.q_min}
+    off: dict[int, complex] = {}
+    for place, left in state.leftovers.items():
+        if place in swing:
+            continue
+        result.total += 1
+        limit = BALANCE_TOLERANCE + state.rounding[place]
+        gap = complex(left.real if abs(left.real) > limit else 0.0,
+                      left.imag if abs(left.imag) > limit and place not in adjusts else 0.0)
+        if gap:
+            off[place] = gap
+    if len(off) > max(UNFINISHED_SHARE * result.total, min(10, 0.75 * result.total)):
+        raise Skip("the voltages in the file aren't a finished power flow: more comes in than goes out, or the other way round, at "
+                   f"{len(off):,} of {result.total:,} buses")
+    beside: dict[int, dict[int, Branch]] = defaultdict(dict)
+    for _, branch in look.branches:
+        ends = {state.place_of[bus] for bus in branch.buses if bus in state.place_of} & off.keys()
+        for one in ends:
+            for other in ends - {one}:
+                beside[one].setdefault(other, branch)
+    drawn: dict[int, complex] = defaultdict(complex)
+    for load in case.loads:
+        if load.on and load.bus in state.place_of:
+            drawn[state.place_of[load.bus]] += load.power(case.buses[load.bus].vm)
+    for place, gap in sorted(off.items()):
+        parts = [f"{n(abs(value))} {unit} more {'comes in than goes out' if value > 0 else 'goes out than comes in'}"
+                 for value, unit in ((gap.real, "MW"), (gap.imag, "MVAr")) if value]
+        others = beside[place]
+        if len(others) == 1:
+            (other, branch), = others.items()
+            hint = f"Bus {other} is off too, so look at {branch.name} between them"
+        elif others:
+            hint = f"{len(others)} buses next to it are off too, so look at its stored voltage or at what they share"
+        else:
+            hint = "Nothing next to it is off, so look at the load, generator or shunt there"
+            load_there = drawn[place]
+            if gap.real and load_there.real:
+                hint += f". The gap is {100 * abs(gap.real / load_there.real):.3g}% of the load"
+        _say(result, f"bus {place}", f"{', and '.join(parts)}. {hint}", case.buses[place].where)
+
+
+def _times(value: float) -> str:
+    return "about the same" if 1 / 1.42 < value < 1.42 else f"{value:.3g} times as high" if value > 1 else f"{1 / value:.3g} times lower"
+
+
+def _unlike_others(look: Look, result: Result) -> None:
+    compared = compare_lines(look.case, [branch for _, branch in look.branches])
+    if not compared.lines:
+        raise Skip(f"no voltage level has {ENOUGH} lines whose R, X and B are all above zero")
+    result.total = compared.lines
+    if compared.incomplete:
+        result.notes.append(f"{compared.incomplete:,} {'line has' if compared.incomplete == 1 else 'lines have'} no R, X and B above zero, so can't be compared.")
+    if compared.alone:
+        result.notes.append(f"{compared.alone:,} {'line is' if compared.alone == 1 else 'lines are'} at a voltage with fewer than {ENOUGH} lines to compare.")
+
+    def furthest(odd: Odd) -> float:
+        return -max(abs(math.log(x)) for x in odd.times)
+
+    for odd in sorted(compared.odd, key=furthest):
+        ratio, surge, length = (_times(x) for x in odd.times)
+        fits = f". It would be like others with {' or '.join(odd.would_fit)}" if odd.would_fit else ""
+        _say(result, odd.branch.name, f"against the middle of the {odd.others + 1:,} lines at {odd.kv} kV, its X/R is {ratio}, its surge impedance "
+             f"{surge} and its resistance for its length {length}{fits}", odd.branch.where)
+
+
 CHECKS: tuple[Check, ...] = (
     Check("pmax", 1, "Output above the maximum", "a generator makes more than it says it can", _p_max),
     Check("pmin", 2, "Output below the minimum", "a generator makes less than it says it can", _p_min),
@@ -436,6 +519,9 @@ CHECKS: tuple[Check, ...] = (
     Check("limits-swapped", 0, "Minimum above the maximum", "a generator's limits contradict each other", _limits_swapped),
     Check("voltage-levels", 0, "Line between two voltage levels", "a line joins buses of different voltage", _voltage_levels),
     Check("rate-c", 0, "Rate C below Rate B", "the ratings aren't in rising order", _third_rating),
+    Check("power-balance", 0, "Power that doesn't add up", "more comes into a bus than goes out, or the other way round", _power_balance),
+    Check("unlike-others", 0, "Line unlike others at its voltage", "few lines at the same voltage have a mix of R, X and B like it",
+          _unlike_others, hint=True),
 )
 BY_ID = {check.id: check for check in CHECKS}
 
@@ -448,11 +534,11 @@ class Outcome:
 
     @property
     def open(self) -> int:
-        return sum(len(r.open) for r in self.results)
+        return sum(len(r.open) for r in self.results if not r.check.hint)
 
     @property
     def accepted(self) -> int:
-        return sum(len(r.findings) - len(r.open) for r in self.results)
+        return sum(len(r.findings) - len(r.open) for r in self.results if not r.check.hint)
 
 
 def check(case: Case, only: set[str] | None = None, include_off: bool = False,

@@ -24,6 +24,7 @@ class Bus:
     vm: float
     va: float
     where: int = 0
+    area: int = 0
 
 
 @dataclass(slots=True)

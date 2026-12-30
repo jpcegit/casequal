@@ -2,6 +2,7 @@
 
 Tests change one thing in it and look at what is found. The flows are worked out
 here with separate, plain formulas, so the tests don't rest on the package's own.
+A few values have many decimals, so that rounding can't explain a mistake.
 """
 
 import cmath
@@ -33,7 +34,7 @@ class Grid:
 
         def transformer(i, j, ckt):
             return {"I": i, "J": j, "K": 0, "CKT": ckt, "CW": 1, "CZ": 1, "CM": 1, "MAG1": 0, "MAG2": 0, "NMETR": 2, "NAME": "",
-                    "STAT": 1, "R1-2": 0.004, "X1-2": 0.1, "SBASE1-2": 100, "WINDV1": 1, "NOMV1": 0, "ANG1": 0, "RATE1-1": 150,
+                    "STAT": 1, "R1-2": 0.004, "X1-2": 0.1001234567891, "SBASE1-2": 100, "WINDV1": 1, "NOMV1": 0, "ANG1": 0, "RATE1-1": 150,
                     "RATE1-2": 170, "RATE1-3": 180, "COD1": 0, "CONT1": 0, "RMA1": 1.1, "RMI1": 0.9, "VMA1": 1.1, "VMI1": 0.9,
                     "NTP1": 33, "WINDV2": 1, "NOMV2": 0}
 
@@ -41,12 +42,12 @@ class Grid:
             return {"I": i, "ID": "1", "QT": 60, "QB": -40, "VS": 1.02, "IREG": 0, "MBASE": 120, "ZR": 0.0, "ZX": 0.2,
                     "STAT": 1, "PT": p_max, "PB": 20, "WMOD": 0}
 
-        self.buses = [bus(1, "GEN ONE", 20, 3, 1.02, 9), bus(2, "NORTH, HIGH", 230, 1, 1.005, 4), bus(3, "SOUTH HIGH", 230, 1, 1.0, 2),
+        self.buses = [bus(1, "GEN ONE", 20, 3, 1.02, 9.0123456789123), bus(2, "NORTH, HIGH", 230, 1, 1.0051234567891, 4), bus(3, "SOUTH HIGH", 230, 1, 1.0, 2),
                       bus(4, "TOWN / LOW", 69, 1, 0.99, -1), bus(5, "GEN FIVE", 20, 2, 1.02, 6)]
         self.loads = [{"I": n, "ID": "1", "STAT": 1} for n in (2, 3, 4)]
         self.fixed = [{"I": 4, "ID": "1", "STAT": 1, "GL": 0.5, "BL": 10}]
         self.gens = [gen(1, 110), gen(5, 100)]
-        self.lines = [{"I": 2, "J": 3, "CKT": "1", "R": 0.005, "X": 0.05, "B": 0.1, "RATE1": 200, "RATE2": 220, "RATE3": 240, "STAT": 1}]
+        self.lines = [{"I": 2, "J": 3, "CKT": "1", "R": 0.005, "X": 0.0501234567891, "B": 0.1, "RATE1": 200, "RATE2": 220, "RATE3": 240, "STAT": 1}]
         self.transformers = [transformer(1, 2, "1"), transformer(5, 3, "1"), transformer(3, 4, "1"), transformer(3, 4, "2")]
         self.areas = [{"I": 1, "ISW": 1, "PDES": 0, "PTOL": 5, "ARNAME": "ONE"}]
         self.shunts = [{"I": 3, "MODSW": 1, "ADJM": 0, "STAT": 1, "VSWHI": 1.03, "VSWLO": 0.98, "SWREG": 0, "RMPCT": 100, "BINIT": 5}]
@@ -132,7 +133,7 @@ class Grid:
             load = next((x for x in self.loads if x["I"] == b["I"] and x["STAT"]), {})
             g = sum(x["GL"] for x in self.fixed if x["I"] == b["I"])
             s = sum(x["BL"] for x in self.fixed if x["I"] == b["I"]) + sum(x["BINIT"] for x in self.shunts if x["I"] == b["I"])
-            text.append("\t".join(map(repr, [b["I"], b["IDE"], load.get("PL", 0), load.get("QL", 0), g, s, 1, b["VM"], b["VA"],
+            text.append("\t".join(map(repr, [b["I"], b["IDE"], load.get("PL", 0), load.get("QL", 0), g, s, b["AREA"], b["VM"], b["VA"],
                                              b["BASKV"], 1, 1.1, 0.9])) + ";")
         text += ["];", "mpc.gen = ["]
         text += ["\t".join(map(repr, [g[x] for x in "I PG QG QT QB VS MBASE STAT PT PB".split()])) + ";" for g in self.gens]

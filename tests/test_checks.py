@@ -26,7 +26,7 @@ def test_a_good_grid_has_no_findings(form):
     assert outcome.state.solved and outcome.state.share < 1e-9
     assert found(Grid(), form) == {}
     made = {r.check.id for r in outcome.results if not r.skipped}
-    never = {"capability-curve", "gas-summer", "gas-winter"}
+    never = {"capability-curve", "gas-summer", "gas-winter", "unlike-others"}
     only_raw = {"interchange", "tap-step", "tap-step-severe", "source-r-x", "terminal-voltage"}
     assert made == {c.id for c in CHECKS} - never - (only_raw if form == "m" else set())
 

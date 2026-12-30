@@ -24,6 +24,17 @@ def test_the_example_in_the_readme_is_what_the_program_prints(capsys, monkeypatc
         assert part.strip() in printed
 
 
+def test_the_comparison_in_the_readme_is_what_the_program_prints(capsys, monkeypatch):
+    monkeypatch.chdir(ROOT)
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    block = re.search(r"```console\n\$ casequal (compare .*?)\n(.*?)```", text, re.S)
+    assert block
+    assert main(block[1].split()) == 1
+    printed = capsys.readouterr().out
+    for part in filter(None, block[2].split("...\n")):
+        assert part.strip() in printed
+
+
 def test_the_accepted_list_in_the_examples_works(capsys, monkeypatch):
     monkeypatch.chdir(ROOT)
     assert main(["check", "examples/small_grid.raw", "--accept", "examples/accepted.csv", "--only", "circulating"]) == 0

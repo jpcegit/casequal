@@ -66,7 +66,8 @@ def read(text: str, path: str) -> Case:
         number = int(row[0])
         if number in case.buses:
             raise CaseError(f"line {where}: bus {number} is in the file twice")
-        case.buses[number] = Bus(number, names[n] if len(names) == len(rows) else "", row[9], int(row[1]), row[7], row[8], where)
+        case.buses[number] = Bus(number, names[n] if len(names) == len(rows) else "", row[9], int(row[1]), row[7], row[8], where,
+                                int(row[6]))
         if row[2] or row[3]:
             case.loads.append(Load(number, "", True, row[2], row[3], where=where))
         if row[4] or row[5]:
