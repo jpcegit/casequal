@@ -7,9 +7,17 @@ from test_checks import FORMATS, found, result
 
 from casequal import psse
 from casequal.checks import check
-from casequal.network import solve_state
+from casequal.network import decimals, half_step, solve_state
 from casequal.report import as_json, as_text
 from grid import Grid
+
+
+@pytest.mark.parametrize("values", [[], [0], [1.123456789012], [1.2] * 98 + [0.00001] * 2,
+                                     [1.2] * 99 + [0.00001], [0.123456789012, -0.004, 0.1, 0.0] * 50])
+def test_half_step_matches_sorted_percentile_including_repeated_values(values):
+    lengths = sorted(decimals(value) for value in values)
+    places = lengths[int(0.98 * len(lengths))] if lengths else 12
+    assert half_step(iter(values)) == (0.5 * 10.0**-places if places < 12 else 0.0)
 
 
 def rounded():

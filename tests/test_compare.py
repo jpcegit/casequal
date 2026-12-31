@@ -162,3 +162,33 @@ def test_csv_has_a_row_for_each_change():
         g.transformers[3]["STAT"] = 0
     rows = list(csv.DictReader(io.StringIO(as_csv(versions(change)))))
     assert {(r["what"], r["value"], bool(r["slip"])) for r in rows} == {("changed", "Rate A", True), ("switched", "in service", False)}
+
+
+@pytest.mark.parametrize(("field", "limit"), [("PT", float("inf")), ("QB", float("-inf"))])
+def test_unbounded_limits_in_both_directions(field, limit):
+    from casequal.compare import as_json
+
+    grid = Grid()
+    finite = FORMATS["m"](grid)
+    grid.gens[0][field] = limit
+    free = FORMATS["m"](grid)
+    assert not compare(free, free).different
+    for old, new, key in ((finite, free, "new"), (free, finite, "old")):
+        result = compare(old, new)
+        assert result.different and not result.slips
+        assert "inf" in as_text(result)
+        data = json.loads(as_json(result), parse_constant=pytest.fail)
+        change, = [item for group in data["groups"] for item in group["changed"]]
+        assert change[key] == ("Inf" if limit > 0 else "-Inf")
+
+
+@pytest.mark.parametrize(("tap", "shift", "field"), [(1.05, 0, "tap ratio"), (1, 8, "phase shift")])
+def test_matpower_line_becomes_transformer(tap, shift, field):
+    from casequal import matpower
+
+    grid = Grid()
+    text = grid.matpower()
+    edited = text.replace("\t0\t0\t1;\n", f"\t{tap}\t{shift}\t1;\n", 1)
+    one, two = matpower.read(text, "one"), matpower.read(edited, "two")
+    for a, b in ((one, two), (two, one)):
+        assert {name for _, name in changes(compare(a, b))} == {field}

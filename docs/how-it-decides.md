@@ -126,6 +126,10 @@ single slip would make the line like the others, such as an R that is ten times 
   voltage, and at least half of the lines join the same buses.
 - Voltages and reactive output aren't compared, because the power flow sets them.
 - A value that is only rounded differently isn't a change.
+- Two-terminal branches use a tap ratio of 1 and a phase shift of 0 for a plain line.
+  This keeps tap, shift and charging changes visible when a line becomes a transformer.
+- An unlimited generator limit differs from every finite limit. The JSON comparison
+  uses the strings `"Inf"` and `"-Inf"` for those limits. Finite values stay numeric.
 
 These changes go on the short list of likely slips:
 

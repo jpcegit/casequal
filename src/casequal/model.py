@@ -156,3 +156,4 @@ class Case:
     transformer_rating_is_current: bool = False
     loads_are_per_bus: bool = False
     bad_references: list[tuple[str, int, int]] = field(default_factory=list)  # what, missing bus, where
+    dc_lines: int = 0  # MATPOWER DC lines checked for missing endpoints

@@ -193,24 +193,26 @@ def _ratings(look: Look, result: Result) -> Iterator[tuple[Branch, str, float, f
         for winding in branch.windings:
             a, b, c = winding.rates
             missing += a <= 0
-            yield branch, f"{branch.name} {winding.label}".rstrip(), a, b, c
+            yield branch, winding.label, a, b, c
     if missing:
         result.notes.append(f"{missing} have no Rate A (0 in the file), and those aren't judged.")
 
 
 def _low_emergency(look: Look, result: Result) -> None:
-    for branch, name, a, b, _ in _ratings(look, result):
+    for branch, winding, a, b, _ in _ratings(look, result):
         if a > 0 and b > 0:
             result.total += 1
             if b < a - POWER_TOLERANCE:
+                name = f"{branch.name} {winding}".rstrip()
                 _say(result, name, f"the emergency rating (Rate B) is {n(b)}, below the normal rating (Rate A) of {n(a)}", branch.where)
 
 
 def _high_emergency(look: Look, result: Result) -> None:
-    for branch, name, a, b, _ in _ratings(look, result):
+    for branch, winding, a, b, _ in _ratings(look, result):
         if a > 0 and b > 0:
             result.total += 1
             if b > 3.0 * a + POWER_TOLERANCE:
+                name = f"{branch.name} {winding}".rstrip()
                 _say(result, name, f"the emergency rating (Rate B) is {n(b)}, {b / a:.3g} times the normal rating (Rate A) of {n(a)}",
                      branch.where)
 
@@ -358,10 +360,11 @@ def _x_over_r(look: Look, result: Result) -> None:
                 continue
             result.total += 1
             ratio = pair.x / pair.r
-            name = f"{branch.name} {pair.label}".rstrip()
             if branch.transformer and not 5 <= ratio <= 2000:
+                name = f"{branch.name} {pair.label}".rstrip()
                 _say(result, name, f"X is {ratio:.4g} times R, and 5 to 2,000 is expected for a transformer", branch.where)
             elif not branch.transformer and ratio >= 100:
+                name = f"{branch.name} {pair.label}".rstrip()
                 _say(result, name, f"X is {ratio:.4g} times R, and less than 100 is expected for a line", branch.where)
     if look.case.areas is None:
         result.notes.append("This format doesn't say which branches are transformers. Here they are those with a tap ratio other than 1, "
@@ -377,7 +380,7 @@ def _gas(look: Look, result: Result) -> None:
 
 def _missing_bus(look: Look, result: Result) -> None:
     case = look.case
-    result.total = len(case.loads) + len(case.generators) + len(case.branches) + len(case.switched_shunts)
+    result.total = len(case.loads) + len(case.generators) + len(case.branches) + len(case.switched_shunts) + case.dc_lines
     for what, bus, where in case.bad_references:
         _say(result, what, f"refers to bus {bus}, which isn't in the file", where)
 
@@ -406,10 +409,11 @@ def _voltage_levels(look: Look, result: Result) -> None:
 
 
 def _third_rating(look: Look, result: Result) -> None:
-    for branch, name, _, b, c in _ratings(look, Result(result.check)):
+    for branch, winding, _, b, c in _ratings(look, Result(result.check)):
         if b > 0 and c > 0:
             result.total += 1
             if c < b - POWER_TOLERANCE:
+                name = f"{branch.name} {winding}".rstrip()
                 _say(result, name, f"Rate C is {n(c)}, below Rate B of {n(b)}", branch.where)
 
 

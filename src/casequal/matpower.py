@@ -14,9 +14,10 @@ import re
 from .model import LARGEST, Branch, Bus, Case, CaseError, Generator, Impedance, Load, Winding
 
 _ASSIGN = re.compile(r"^\s*mpc\.(\w+)\s*=\s*(.*)$")
-_CHANGES = re.compile(r"^\s*(?:mpc\.(?:bus|gen|branch|baseMVA)\s*\([^=]*=(?!=)|mpc\s*=\s*\w)")
+_CHANGES = re.compile(r"^\s*(?:mpc\.(?:bus|gen|branch|dcline|baseMVA)\s*\([^=]*=(?!=)|mpc\s*=\s*\w)")
 _RATIO = re.compile(r"^([-+]?\d+(?:\.\d*)?)/(sqrt\()?(\d+(?:\.\d*)?)(?(2)\))$")
 _WIDTHS = {"bus": 13, "gen": 10, "branch": 11, "dcline": 2}
+_INTEGERS = {"bus": (0, 1, 6), "gen": (0,), "branch": (0, 1), "dcline": (0, 1)}
 _UNLIMITED = {"gen": (3, 4, 8, 9), "branch": (5, 6, 7)}  # columns where Inf is allowed, for no limit
 _WIND = {"wind", "wt", "ws", "wind (onshore)", "wind (offshore)"}
 _NOT_SYNCHRONOUS = {"wind", "solar", "battery", "ess", "pv", "wt", "ws", "ba", "dc", "dcline", "es", "hvdc"}
@@ -33,10 +34,10 @@ def read(text: str, path: str) -> Case:
     i = 0
     while i < len(lines):
         code = _code(lines[i])
-        if _CHANGES.match(code):
+        found = _ASSIGN.match(code)
+        if _CHANGES.match(code) or (found and found[1] in _WIDTHS and not found[2].startswith("[")):
             raise CaseError(f"line {i + 1} changes the tables with code ({code.strip()[:60]}), and the tables alone "
                             "would be wrong. Load it in MATPOWER, save it with savecase and check that file")
-        found = _ASSIGN.match(code)
         if not found:
             i += 1
             continue
@@ -62,6 +63,8 @@ def read(text: str, path: str) -> Case:
     case = Case(path, "MATPOWER case", base, loads_are_per_bus=True)
     names = [row[0] if row else "" for _, row in tables.get("bus_name", [])]
     rows = _numbers(tables["bus"], "bus")
+    if not rows:
+        raise CaseError("the file has no buses")
     for n, (where, row) in enumerate(rows):
         number = int(row[0])
         if number in case.buses:
@@ -88,7 +91,8 @@ def read(text: str, path: str) -> Case:
             holds_voltage=p_max > 0 or p_min >= 0,  # a purely negative generator is a load that can be cut
             wind=bool(words & _WIND),
             synchronous=not (words & _NOT_SYNCHRONOUS) if words else None, where=where))
-        _exists(case, f"generator {number} '{seen[number]}'", number, where)
+        if number not in case.buses:
+            case.bad_references.append((f"generator {number} '{seen[number]}'", number, where))
 
     pairs: dict[tuple[int, int], int] = {}
     for where, row in _numbers(tables["branch"], "branch"):
@@ -104,19 +108,21 @@ def read(text: str, path: str) -> Case:
             z=(complex(row[2], row[3]),), taps=(tap, 1 + 0j), b=row[4], where=where)
         case.branches.append(branch)
         for end in ends:
-            _exists(case, branch.name, end, where)
-    for _, row in _numbers(tables.get("dcline", []), "dcline"):
-        case.unmodelled.update(int(x) for x in row[:2])
+            if end not in case.buses:
+                case.bad_references.append((branch.name, end, where))
+    for where, row in _numbers(tables.get("dcline", []), "dcline"):
+        case.dc_lines += 1
+        a, b = int(row[0]), int(row[1])
+        for end in (a, b):
+            if end in case.buses:
+                case.unmodelled.add(end)
+            else:
+                case.bad_references.append((f"DC line {a}-{b}", end, where))
     return case
 
 
 def _rating(value: float) -> float:
     return value if abs(value) < LARGEST else 0.0  # no limit is the same as none entered
-
-
-def _exists(case: Case, what: str, bus: int, where: int) -> None:
-    if bus not in case.buses:
-        case.bad_references.append((what, bus, where))
 
 
 def _code(line: str) -> str:
@@ -145,6 +151,8 @@ def _table(lines: list[str], i: int, start: int, closer: str) -> tuple[list[tupl
         if closer == "]":
             end = code.find("]")
             if end >= 0:
+                if code[end + 1:].strip(" \t;,"):
+                    raise CaseError(f"line {i + 1}: unexpected code after the table. Save the case with savecase")
                 code, done = code[:end], True
             joined = "..." in code
             code = code.replace("...", " ")
@@ -184,6 +192,9 @@ def _numbers(rows: list[tuple[int, list[str]]], table: str) -> list[tuple[int, l
         for n, value in enumerate(values[: need or None]):
             if not abs(value) < LARGEST and not (abs(value) == math.inf and n in _UNLIMITED.get(table, ())):
                 raise CaseError(f"line {where}: {row[n]!r} in column {n + 1} of mpc.{table} can't be right")
+        for n in _INTEGERS[table]:
+            if not values[n].is_integer():
+                raise CaseError(f"line {where}: column {n + 1} of mpc.{table} needs an integer, got {row[n]!r}")
         out.append((where, values))
     return out
 

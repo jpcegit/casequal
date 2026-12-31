@@ -115,7 +115,10 @@ class _Row:
         return value
 
     def whole(self, name: str) -> int:
-        return int(self.number(name))
+        value = self.number(name)
+        if not value.is_integer():
+            raise CaseError(f"line {self.where}: {name} needs an integer, got {value}")
+        return int(value)
 
 
 def _cells(line: str) -> list[str]:

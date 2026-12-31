@@ -81,6 +81,15 @@ def test_columns_added_together_and_other_separators(record):
     assert (got.values, got.missing, got.columns) == ([15.0, 35.5], 1, ["Homes", "Industry"])
 
 
+@pytest.mark.parametrize(("row", "columns", "message"), [
+    ("1,1,200", [], "more values"), ("1,1e999", [], "finite"),
+    ("1,20", ["load", "Load"], "more than once"),
+])
+def test_demand_does_not_use_an_ambiguous_or_overflowing_total(record, row, columns, message):
+    with pytest.raises(CaseError, match=message):
+        demand.read(record("Hour,Load\n" + row), columns)
+
+
 @pytest.mark.parametrize(("text", "says"), [
     ("", "names of the columns"), ("1,2\n3,4", "names of the columns"), ("Hour,Load\n1,abc", "line 2: 'abc'"),
     ("Hour;Load\n1;12,5", "'12,5' can't be read"), ("Hour,Load\n1,", "no row"), ("Hour,Wind\n1,2", "--column"), ("Load,Load\n1,2", "--column")])
