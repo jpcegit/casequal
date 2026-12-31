@@ -179,3 +179,40 @@ def test_which_matpower_branches_are_transformers(ratio, shift, kv, expected):
     g.transformers = [{**g.transformers[0], "I": 2, "J": 3, "WINDV1": ratio, "ANG1": shift}]
     g.bus(3)["BASKV"] = kv
     assert matpower.read(g.matpower(), "a").branches[-1].transformer is expected
+
+
+def test_dc_line_missing_bus_is_a_finding():
+    text = PLAIN.matpower() + "mpc.dcline = [2 999 1 0 0 0 0 1 1 0 0 0 0 0 0 0 0];\n"
+    case = matpower.read(text, "dc.m")
+    out = check(case, {"missing-bus"})
+    assert case.unmodelled == {2}
+    finding, = out.results[0].findings
+    assert "999" in finding.detail and finding.where == len(text.splitlines())
+
+
+@pytest.mark.parametrize("form", ["m", "raw"])
+def test_generator_on_fractional_bus_is_not_silently_moved(form):
+    grid = Grid()
+    grid.gens[0]["I"] = 1.5
+    with pytest.raises(CaseError, match=r"line \d+.*integer"):
+        if form == "m":
+            matpower.read(grid.matpower(), "a")
+        else:
+            psse.read(grid.raw(), "a")
+
+
+@pytest.mark.parametrize("statement", ["mpc.bus = sortrows(mpc.bus);", "mpc.branch = mpc.branch(1:2,:);"])
+def test_computed_table_reassignment_is_refused(statement):
+    with pytest.raises(CaseError, match="changes the tables"):
+        matpower.read(PLAIN.matpower() + statement, "a")
+
+
+def test_empty_bus_table_is_not_a_valid_grid():
+    with pytest.raises(CaseError, match="no buses"):
+        matpower.read("mpc.baseMVA = 100;\nmpc.bus = [];\nmpc.branch = [];\nmpc.gen = [];\n", "a")
+
+
+def test_code_after_a_table_cannot_disappear():
+    text = PLAIN.matpower().replace("];", "]; mpc.bus(:, 3) = 0;", 1)
+    with pytest.raises(CaseError, match="after the table"):
+        matpower.read(text, "a")

@@ -132,12 +132,16 @@ def _branches(case: Case) -> dict[object, Thing]:
         for k, z in enumerate(b.z):
             end = f" of winding {k + 1}" if many else ""
             values[f"R{end}"], values[f"X{end}"] = z.real * 100 / case.base_mva, z.imag * 100 / case.base_mva
-        if not b.transformer:
+        # A MATPOWER branch can change classification when its tap changes.
+        # Compare the same columns on both sides, including charging.
+        if not many:
             values["B"] = b.b * case.base_mva / 100
-        else:
+        if b.transformer:
             for k, tap in enumerate(b.taps if many else (b.taps[0] / b.taps[1],)):
                 end = f" of winding {k + 1}" if many else ""
                 values[f"tap ratio{end}"], values[f"phase shift{end}"] = abs(tap), math.degrees(cmath.phase(tap))
+        else:
+            values["tap ratio"], values["phase shift"] = 1.0, 0.0
         for w in b.windings:
             for letter, rate in zip("ABC", w.rates, strict=True):
                 values[f"Rate {letter}" + (f" of {w.label}" if w.label else "")] = rate
@@ -170,13 +174,17 @@ GROUPS: list[tuple[str, Callable[[Case], dict[object, Thing]]]] = [
 
 def same(a: float, b: float) -> bool:
     """Equal, or equal once the longer one is rounded like the shorter one."""
+    if not (math.isfinite(a) and math.isfinite(b)):
+        return a == b
     gap = abs(a - b)
-    if gap <= max(1e-9, 1e-6 * abs(a)) or a == b:
+    if gap <= max(1e-9, 1e-6 * abs(a)):
         return True
     return gap <= 1e-3 * abs(a) and gap <= 0.500001 * 10.0 ** -min(decimals(a), decimals(b))
 
 
 def _near(a: float, b: float) -> bool:
+    if not (math.isfinite(a) and math.isfinite(b)):
+        return a == b
     return abs(a - b) <= CLOSE * max(abs(a), abs(b))
 
 
@@ -303,6 +311,8 @@ def compare(old: Case, new: Case) -> Comparison:
 
 def _far(change: Change, typical: float | None) -> float:
     """How far a change is from the others, for putting the largest first."""
+    if not (math.isfinite(change.old) and math.isfinite(change.new)):
+        return math.inf
     if change.old == 0 or change.new == 0 or change.old * change.new < 0:
         return math.inf if abs(change.new - change.old) > 1 else 0.0
     return abs(math.log(change.new / change.old / (typical if typical and change.value in DRIFTING else 1.0)))
@@ -353,15 +363,21 @@ def as_text(result: Comparison, limit: int = 5) -> str:
 
 
 def as_json(result: Comparison, limit: int = 0) -> str:
+    def value(x: float) -> float | str:
+        if math.isinf(x):
+            return "Inf" if x > 0 else "-Inf"
+        return x
+
     def row(c: Change) -> dict:
-        return {"item": c.item, "value": c.value, "old": c.old, "new": c.new, "old_line": c.old_line, "new_line": c.new_line, "slip": c.note or None}
+        return {"item": c.item, "value": c.value, "old": value(c.old), "new": value(c.new),
+                "old_line": c.old_line, "new_line": c.new_line, "slip": c.note or None}
 
     return json.dumps({
         "casequal": __version__, "old": result.old.path, "new": result.new.path, "slips": [row(c) for c in result.slips],
         "groups": [{"title": g.title, "in_both": g.both, "gone": [x.name for x in g.gone], "new": [x.name for x in g.came],
                     "typical_ratio": g.typical, "switched": [row(c) for c in g.switched],
                     "changed": [row(c) for changes in g.changes.values() for c in changes]} for g in result.groups],
-    }, indent=2) + "\n"
+    }, indent=2, allow_nan=False) + "\n"
 
 
 def as_csv(result: Comparison, limit: int = 0) -> str:

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import re
 import textwrap
 from bisect import bisect_left, bisect_right
@@ -84,6 +85,8 @@ def read(path: Path, columns: Iterable[str] = (), only: Iterable[tuple[str, str]
     if len(names) < 1 or all(NUMBER.fullmatch(x) for x in names):
         raise CaseError("its first line should hold the names of the columns")
     chosen = [_find(names, x) for x in columns]
+    if len(set(chosen)) != len(chosen):
+        raise CaseError("the same demand column was selected more than once")
     if not chosen:
         chosen = [k for k, x in enumerate(names) if re.search("demand|load", x, re.IGNORECASE) and "forecast" not in x.lower()]
         if len(chosen) != 1:
@@ -92,6 +95,8 @@ def read(path: Path, columns: Iterable[str] = (), only: Iterable[tuple[str, str]
     places = {k: set[str]() for k, x in enumerate(names) if PLACES.search(x) and k not in chosen and k not in {q for q, _ in keep}}
     values, missing = [], 0
     for line, row in rows:
+        if len(row) > len(names):
+            raise CaseError(f"line {line}: more values than column names. Quote numbers containing commas")
         if len(row) < len(names):
             row += [""] * (len(names) - len(row))
         if any(row[k].lower() != value.lower() for k, value in keep):
@@ -106,7 +111,10 @@ def read(path: Path, columns: Iterable[str] = (), only: Iterable[tuple[str, str]
         for cell in cells:
             if not NUMBER.fullmatch(cell):
                 raise CaseError(f"line {line}: {cell!r} can't be read as a number")
-        values.append(sum(float(cell.replace(",", "")) for cell in cells))
+        total = sum(float(cell.replace(",", "")) for cell in cells)
+        if not math.isfinite(total):
+            raise CaseError(f"line {line}: the demand total must be finite")
+        values.append(total)
     mixed = [names[k] for k, seen in places.items() if len(seen) > 1]
     if mixed and values:
         raise CaseError(f"its rows have different values under {mixed[0]!r}. Say which to use, with --rows \"{mixed[0]}=...\"")

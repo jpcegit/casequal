@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import cmath
 import math
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
@@ -85,14 +86,23 @@ def branch_flow(branch: Branch, voltages: list[complex], base: float) -> list[Fl
 
 def half_step(values: Iterable[float]) -> float:
     """Half of the last decimal these values were written with. A few longer ones don't change that."""
-    lengths = sorted(decimals(value) for value in values)
-    places = lengths[min(len(lengths) - 1, int(0.98 * len(lengths)))] if lengths else _MOST_DECIMALS
-    return 0.5 * 10.0**-places if places < _MOST_DECIMALS else 0.0
+    # Repeated values count separately in the percentile, but need rounding only once.
+    counts = Counter(values)
+    rank = int(0.98 * counts.total())
+    lengths = [0] * (_MOST_DECIMALS + 1)
+    for value, count in counts.items():
+        lengths[decimals(value)] += count
+    for places, count in enumerate(lengths[:-1]):
+        rank -= count
+        if rank < 0:
+            return 0.5 * 10.0**-places
+    return 0.0
 
 
 def decimals(value: float) -> int:
+    tolerance = 1e-13 * max(1.0, abs(value))
     for places in range(_MOST_DECIMALS):
-        if abs(round(value, places) - value) <= 1e-13 * max(1.0, abs(value)):
+        if abs(round(value, places) - value) <= tolerance:
             return places
     return _MOST_DECIMALS
 
